@@ -1,5 +1,8 @@
-require("dotenv").config();
+const path = require("path");
 
+require("dotenv").config({
+  path: path.join(__dirname, ".env"),
+});
 const http = require("http");
 const express = require("express");
 const cors = require("cors");
@@ -60,6 +63,7 @@ registerSocketHandlers(io);
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: "cross-origin" },
+    crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
   })
 );
 app.use(cors(corsOptions));
@@ -69,6 +73,22 @@ app.use(cookieParser());
 
 // Serve locally stored uploads when Cloudinary is not configured
 app.use("/uploads", express.static(UPLOADS_DIR));
+
+// Ensure MongoDB connection is ready (important for Vercel serverless invocations)
+app.use(async (req, res, next) => {
+  if (req.path === "/api/health" || req.path === "/") {
+    return next();
+  }
+  try {
+    await connectDB();
+    next();
+  } catch (err) {
+    res.status(500).json({
+      success: false,
+      message: "Database connection failed.",
+    });
+  }
+});
 
 // Rate limit API endpoints
 app.use("/api", apiLimiter);
@@ -110,13 +130,20 @@ const PORT = Number(process.env.PORT) || 5000;
 
 const startServer = async () => {
   await connectDB();
-  server.listen(PORT, () => {
-    console.log(`SkillBridge server running on http://localhost:${PORT}`);
+
+  server.listen(PORT, "0.0.0.0", () => {
+    console.log(`SkillBridge server running on port ${PORT}`);
   });
 };
-
+console.log(
+  "Google Client ID:",
+  process.env.GOOGLE_CLIENT_ID ? "FOUND" : "NOT FOUND"
+);
 if (require.main === module) {
   startServer();
 }
 
-module.exports = { app, server, io };
+module.exports = app;
+module.exports.app = app;
+module.exports.server = server;
+module.exports.io = io;

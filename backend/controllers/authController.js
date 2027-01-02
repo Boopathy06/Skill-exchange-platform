@@ -282,6 +282,7 @@ const googleAuth = asyncHandler(async (req, res) => {
     });
     payload = ticket.getPayload();
   } catch (err) {
+    console.error("[GOOGLE AUTH] verifyIdToken failed:", err.message);
     throw new ApiError(401, "Invalid or expired Google authentication token.");
   }
 
@@ -314,11 +315,14 @@ const googleAuth = asyncHandler(async (req, res) => {
     user.lastLoginAt = new Date();
     await user.save();
   } else {
-    // Generate unique username from email prefix
-    const baseUsername = email
+    // Generate unique username from email prefix (always >= 3 chars)
+    let baseUsername = email
       .split("@")[0]
       .replace(/[^a-zA-Z0-9_.-]/g, "")
-      .slice(0, 20) || "member";
+      .slice(0, 20);
+    if (baseUsername.length < 3) {
+      baseUsername = `${baseUsername || "user"}_sb`;
+    }
     let candidate = baseUsername;
     let suffix = 1;
     while (await User.exists({ username: candidate })) {

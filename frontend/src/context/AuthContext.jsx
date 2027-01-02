@@ -7,7 +7,9 @@ import { updateMyProfile } from "../services/userService";
 
 const AuthContext = createContext(null);
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || "http://localhost:5000";
+const SOCKET_URL =
+  import.meta.env.VITE_SOCKET_URL ||
+  (import.meta.env.DEV ? "http://localhost:5000" : "");
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
@@ -106,7 +108,7 @@ export function AuthProvider({ children }) {
 
   // Socket.IO connection bound to authenticated user
   useEffect(() => {
-    if (!user?._id || !token) {
+    if (!user?._id || !token || !SOCKET_URL) {
       if (socket) {
         socket.disconnect();
         setSocket(null);

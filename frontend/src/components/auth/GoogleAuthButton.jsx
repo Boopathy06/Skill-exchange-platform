@@ -1,12 +1,36 @@
+import { useEffect, useRef, useState } from "react";
 import { GoogleLogin } from "@react-oauth/google";
 import { toast } from "sonner";
 import { useAuth } from "../../context/AuthContext";
 import { getErrorMessage } from "../../services/api";
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+const GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID || "").trim();
 
 export default function GoogleAuthButton({ onSuccess }) {
   const { loginWithGoogle } = useAuth();
+  const containerRef = useRef(null);
+  const [buttonWidth, setButtonWidth] = useState(320);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const measured = Math.floor(el.getBoundingClientRect().width || 320);
+      // Google Identity Services requires a pixel width between 200 and 400 (percentages like "100%" are invalid)
+      const clamped = Math.min(Math.max(measured, 200), 400);
+      setButtonWidth(clamped);
+    };
+
+    updateWidth();
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(updateWidth);
+      observer.observe(el);
+      return () => observer.disconnect();
+    }
+    window.addEventListener("resize", updateWidth);
+    return () => window.removeEventListener("resize", updateWidth);
+  }, []);
 
   if (!GOOGLE_CLIENT_ID) {
     return (
@@ -41,9 +65,13 @@ export default function GoogleAuthButton({ onSuccess }) {
   }
 
   return (
-    <div className="flex justify-center w-full">
+    <div ref={containerRef} className="flex justify-center w-full min-h-[44px]">
       <GoogleLogin
         onSuccess={async (credentialResponse) => {
+          if (!credentialResponse?.credential) {
+            toast.error("Google did not return a valid credential. Please try again.");
+            return;
+          }
           try {
             const user = await loginWithGoogle(credentialResponse.credential);
             toast.success("Signed in with Google!");
@@ -52,13 +80,16 @@ export default function GoogleAuthButton({ onSuccess }) {
             toast.error(getErrorMessage(err, "Google sign-in failed."));
           }
         }}
-        onError={() => toast.error("Google sign-in was cancelled or failed.")}
+        onError={() =>
+          toast.error(
+            "Google sign-in failed. Confirm this site origin is listed under Authorized JavaScript origins in Google Cloud Console."
+          )
+        }
         shape="rectangular"
         size="large"
-        width="100%"
+        width={buttonWidth}
         text="continue_with"
       />
     </div>
   );
 }
-
